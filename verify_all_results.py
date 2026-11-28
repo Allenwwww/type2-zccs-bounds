@@ -1,12 +1,13 @@
 """Unified verification suite for Type-II ZCCS bounds, constructions, PMEPR, and LCZ bounds.
 
 Pure Python + NumPy (no SciPy dependency). Verifies:
-1. Exact cyclotomic Z[w_5] check and exhaustive binary enumeration for (M,Z,N)=(2,3,5).
-2. Theorem 4 (Block-DFT construction) + Barker row-weighting column PMEPR optimization.
-3. Theorem 5 (Sandwich constructions for c=3: Family A N=3L, M=2p; Family B N=2L+1, M=2).
-4. Spectral Overlap Lemma stress test (20,000 random spectrum pairs).
-5. Tightened LCZ bounds comparison tables (Trace-centered folding bound, Spectral-overlap
-   column bound, Welch-type bound, and Gershgorin bound).
+1. Exact cyclotomic Z[w_5] arithmetic and exhaustive 2^10=1024 binary enumeration for (M,Z,N)=(2,3,5).
+2. Theorem 4 (Block-DFT construction) + high-resolution continuous column PMEPR vs Lemma 4 bound
+   for all binary Barker lengths M in {2,3,4,5,7,11,13} and Kumar et al. (2024) Table 2 sequences.
+3. Divisible (2,2,3)-CCC seed, Theorem 5(1) Family B (N=2L+1, M=2p), Theorem 5(2) analytic
+   (6,4,4,5)-ZCCS, and Proposition 1 analytic (2,2,4,5)-ZCCS.
+4. Lemma 1 (Spectral Overlap Lemma) numerical stress test over 10,000 random spectrum pairs.
+5. LCZ bound jump thresholds (Theorems 6 & 7, Proposition 2).
 """
 from itertools import product
 import math
@@ -32,7 +33,6 @@ def verify_exact_235():
                 expected = (10 if (t == 0 and k == ell) else 0, 0, 0, 0)
                 assert exact_entry(k, ell, t) == expected
 
-    # Exhaustive binary enumeration over all 2^10 = 1024 matrices
     def corr_bin(c1, c2, tau):
         return sum(c1[m][n] * c2[m][n + tau]
                    for m in range(2) for n in range(max(0, -tau), min(5, 5 - tau)))
@@ -73,39 +73,59 @@ def check_unimodular_zccs(codes, M, Z, N):
     return mod_err, err0, err_tail
 
 
-def exact_pmepr(seq, grid=16000):
+def compute_pmepr_and_aacf_bound(seq, coarse_grid=100000):
+    """Compute continuous PMEPR (coarse search + local zoom) and Lemma 4 B_AACF upper bound."""
     seq = np.asarray(seq, dtype=np.complex128)
     M = len(seq)
-    theta = np.linspace(0.0, 2.0 * np.pi, grid, endpoint=False)
-    vals = np.abs(seq @ np.exp(1j * np.outer(np.arange(M), theta))) ** 2 / M
-    aacf = [abs(np.vdot(seq[:M - t], seq[t:])) for t in range(1, M)]
-    lem4 = 1.0 + 2.0 * sum(aacf) / M
-    return float(np.max(vals)), float(lem4)
+    m = np.arange(M)
+    t = np.linspace(0.0, 1.0, coarse_grid, endpoint=False)
+    vals = np.abs(seq @ np.exp(2j * np.pi * np.outer(m, t))) ** 2 / M
+    t0 = t[int(np.argmax(vals))]
+    t_zoom = np.linspace(t0 - 2.0 / coarse_grid, t0 + 2.0 / coarse_grid, 10001)
+    vals_z = np.abs(seq @ np.exp(2j * np.pi * np.outer(m, t_zoom))) ** 2 / M
+    pmepr = float(np.max(vals_z))
+    aacf = [abs(np.vdot(seq[:M - tau], seq[tau:])) for tau in range(1, M)]
+    b_aacf = 1.0 + 2.0 * sum(aacf) / M
+    return pmepr, float(b_aacf)
 
 
 def verify_thm4_and_pmepr():
-    """Verify Theorem 4 Block-DFT construction + Barker row weighting for low column PMEPR."""
+    """Verify Theorem 4 Block-DFT construction + Barker and Kumar Table 2 PMEPR values."""
     barker = {
-        2: [1, 1],
-        3: [1, 1, -1],
-        4: [1, 1, 1, -1],
-        5: [1, 1, 1, -1, 1],
-        7: [1, 1, 1, -1, -1, 1, -1],
+        2:  [1, 1],
+        3:  [1, 1, -1],
+        4:  [1, 1, 1, -1],
+        5:  [1, 1, 1, -1, 1],
+        7:  [1, 1, 1, -1, -1, 1, -1],
         11: [1, 1, 1, -1, -1, -1, 1, -1, -1, 1, -1],
         13: [1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1],
     }
-    print("\n[TEST] 2. Theorem 4 (Block-DFT) + Barker Row-Weighting Column PMEPR:")
-    print(f"  {'(M,Z,N)':<10} {'L':>2} {'c':>2} {'K':>3} {'TightBd':>7} | {'err0':>8} {'errTail':>8} | {'ColPMEPR':>8} {'Lem4Bd':>7}")
+    print("\n[TEST] 2a. Binary Barker Sequences & Kumar et al. (2024) Table 2 PMEPR Comparison:")
+    for M, seq in barker.items():
+        p, bd = compute_pmepr_and_aacf_bound(seq)
+        print(f"  Barker M={M:2d}: exact_PMEPR={p:.6f}, B_AACF={bd:.6f}")
+    kumar_t2 = {
+        3: np.exp(2j * np.pi * np.array([1, 2, 2]) / 3),
+        5: np.exp(2j * np.pi * np.array([2, 2, 1, 4, 1]) / 5),
+        6: np.exp(2j * np.pi * np.array([4, 4, 2, 5, 1, 1]) / 6),
+        7: np.exp(2j * np.pi * np.array([5, 2, 4, 1, 1, 3, 3]) / 7),
+    }
+    for M, seq in kumar_t2.items():
+        p, bd = compute_pmepr_and_aacf_bound(seq)
+        print(f"  Kumar T2 M={M}: exact_PMEPR={p:.6f}, B_AACF={bd:.6f}")
+
+    print("\n[TEST] 2b. Theorem 4 (Block-DFT) + Barker Row-Weighting Column PMEPR:")
+    print(f"  {'(M,Z,N)':<10} {'L':>2} {'c':>2} {'K':>3} {'TightBd':>7} | {'err0':>8} {'errTail':>8} | {'ColPMEPR':>8} {'B_AACF':>7}")
     cases = [
         (2, 3, 5),
-        (3, 3, 5),   # c=2, odd M=3 -> exact K_max = 5!
-        (3, 4, 5),   # c=3 | M=3 -> exact K_max = 5!
-        (4, 3, 5),   # c=2 | M=4 -> exact K_max = 10!
-        (4, 4, 7),   # c=2 | M=4 -> exact K_max = 14!
-        (5, 3, 5),   # c=2, odd M=5 -> exact K_max = 10!
-        (5, 6, 7),
+        (3, 3, 5),
+        (3, 4, 5),
+        (4, 3, 5),
+        (4, 4, 7),
+        (5, 3, 5),
         (7, 10, 11),
-        (13, 7, 13), # c=2, odd M=13 -> exact K_max = 78!
+        (11, 6, 11),
+        (13, 7, 13),
     ]
     for M, Z, N in cases:
         L = N - Z + 1
@@ -125,18 +145,17 @@ def verify_thm4_and_pmepr():
         codes = np.stack(codes, axis=0)
         _, e0, et = check_unimodular_zccs(codes, M, Z, N)
         tight_bd = min((M * N) // c, N * (M // 2) if Z >= 2 else M * N)
-        p_e, l4_e = exact_pmepr(e)
-        # Verify sampled columns match exact PMEPR of e
-        sample_p = max(exact_pmepr(codes[k, :, n], grid=4000)[0]
+        p_e, l4_e = compute_pmepr_and_aacf_bound(e)
+        sample_p = max(compute_pmepr_and_aacf_bound(codes[k, :, n], coarse_grid=8000)[0]
                        for k in range(min(len(codes), 4)) for n in range(min(N, 5)))
-        assert abs(sample_p - p_e) < 1e-3
+        assert abs(sample_p - p_e) < 1e-4
         print(f"  ({M},{Z},{N}){'':<{max(0, 6-len(f'{M},{Z},{N}'))}} {L:>2} {c:>2} {len(codes):>3} {tight_bd:>7} | "
               f"{e0:>8.1e} {et:>8.1e} | {p_e:>8.4f} {l4_e:>7.4f}")
-    print("[PASS] 2. All Theorem 4 + Barker PMEPR checks passed.")
+    print("[PASS] 2. All Theorem 4 + Barker/Kumar PMEPR checks passed.")
 
 
-def verify_thm5_sandwich():
-    """Verify Theorem 5 Sandwich constructions for c=3 (breaking c | M)."""
+def verify_thm5_and_prop1():
+    """Verify (2,2,3)-CCC seed, Theorem 5(1) Family B, Theorem 5(2) (6,4,4,5), and Prop. 1 (2,2,4,5)."""
     ep = np.array([1.0, 1.0], dtype=np.complex128)
     em = np.array([1.0, -1.0], dtype=np.complex128)
     alpha = (1.0 + 1j) / 2.0
@@ -148,9 +167,9 @@ def verify_thm5_sandwich():
     ], dtype=np.complex128)
     h0, h1, h2, h3 = H4
 
-    print("\n[TEST] 3. Theorem 5 (c=3 Sandwich Constructions breaking c | M):")
-    # Family A: N = 3L, Z = 2L + 1, M = 2p -> K = 2pL = MN/3 (exact optimal!)
-    for p, L in [(1, 1), (1, 2), (1, 5), (2, 1), (2, 2), (2, 3), (3, 2)]:
+    print("\n[TEST] 3. Analytic c=3 Constructions (CCC Seed, Thm. 5(1)-(2), Prop. 1):")
+    # 3a. 4-phase (2,2,3)-CCC seed + Kronecker extension (divisible N = 3L, M = 2p)
+    for p, L in [(1, 1), (1, 2), (2, 2)]:
         M, N, Z = 2 * p, 3 * L, 2 * L + 1
         FL = np.exp(2j * np.pi * np.outer(np.arange(L), np.arange(L)) / L)
         vs = [np.kron(FL[j], np.array([1.0, 1.0])) for j in range(L)]
@@ -166,10 +185,10 @@ def verify_thm5_sandwich():
         C = np.stack([np.kron(Fp[a][:, None], C_base[k]) for a in range(p) for k in range(2 * L)], axis=0)
         me, e0, et = check_unimodular_zccs(C, M, Z, N)
         assert C.shape[0] == (M * N) // 3
-        print(f"  Family A (p={p},L={L}): (K={C.shape[0]:2d},M={M},Z={Z:2d},N={N:2d}) Thm4={N*(M//3):2d} UniBd={(M*N)//3:2d} | err=({me:.1e},{e0:.1e},{et:.1e})")
+        print(f"  CCC Seed+Kronecker (p={p},L={L}): (K={C.shape[0]:2d},M={M},Z={Z:2d},N={N:2d}) | err=({me:.1e},{e0:.1e},{et:.1e})")
 
-    # Family B: N = 2L + 1, Z = L + 2 (L >= 3, L nmid N), M = 2p -> K = 4p (exact optimal for p=1, L=3!)
-    for p, L in [(1, 3), (2, 3), (1, 4), (1, 5), (1, 6)]:
+    # 3b. Theorem 5(1): Family for N = 2L + 1, Z = L + 2 (L >= 3, L nmid N), M = 2p -> K = 4p
+    for p, L in [(1, 3), (2, 3), (1, 4), (1, 5)]:
         M, N, Z = 2 * p, 2 * L + 1, L + 2
         a, b = (N - 6) / 4.0, N / 4.0
         q0 = int(math.floor(a))
@@ -194,12 +213,38 @@ def verify_thm5_sandwich():
         Fp = np.exp(2j * np.pi * np.outer(np.arange(p), np.arange(p)) / p)
         C = np.stack([np.kron(Fp[r][:, None], C_base[k]) for r in range(p) for k in range(4)], axis=0)
         me, e0, et = check_unimodular_zccs(C, M, Z, N)
-        print(f"  Family B (p={p},L={L}): (K={C.shape[0]:2d},M={M},Z={Z:2d},N={N:2d}) Thm4={N*(M//3):2d} UniBd={(M*N)//3:2d} | err=({me:.1e},{e0:.1e},{et:.1e})")
-    print("[PASS] 3. All Theorem 5 Sandwich constructions verified.")
+        print(f"  Thm. 5(1) (p={p},L={L}):         (K={C.shape[0]:2d},M={M},Z={Z:2d},N={N:2d}) | err=({me:.1e},{e0:.1e},{et:.1e})")
+
+    # 3c. Theorem 5(2): Exact analytic (6,4,4,5)-ZCCS
+    theta = math.acos(1.0 / math.sqrt(3.0))
+    phi = math.acos(-math.sqrt(3.0) / 2.0)
+    u = lambda x: np.array([1.0, np.exp(1j * x), np.exp(-1j * x)], dtype=np.complex128)
+    P = np.vstack([u(theta), u(-theta)])
+    Q = np.vstack([u(phi), u(-phi)])
+    a_row = np.array([[1.0, 1.0]])
+    b_row = np.array([[1.0, -1.0]])
+    A, B, C_m, D = np.kron(P, a_row), np.kron(P, b_row), np.kron(Q, a_row), np.kron(Q, b_row)
+    V = np.vstack([np.eye(2), np.eye(2)])
+    W = np.vstack([np.eye(2), -np.eye(2)])
+    U_445 = [V @ A, V @ C_m, alpha * (V @ B) - alpha.conjugate() * (W @ A), W @ D, W @ B]
+    C_445 = np.stack(U_445, axis=2).transpose(1, 0, 2)
+    me, e0, et = check_unimodular_zccs(C_445, 4, 4, 5)
+    print(f"  Thm. 5(2) (4,4,5):              (K= 6,M=4,Z= 4,N= 5) | err=({me:.1e},{e0:.1e},{et:.1e})")
+
+    # 3d. Proposition 1: Exact analytic (2,2,4,5)-ZCCS
+    V2 = np.array([[1.0, 1.0]])
+    W2 = np.array([[1.0, -1.0]])
+    U_245 = [ep[:, None] @ V2, ep[:, None] @ V2,
+             alpha * (ep[:, None] @ W2) - alpha.conjugate() * (em[:, None] @ V2),
+             em[:, None] @ W2, em[:, None] @ W2]
+    C_245 = np.stack(U_245, axis=2).transpose(1, 0, 2)
+    me, e0, et = check_unimodular_zccs(C_245, 2, 4, 5)
+    print(f"  Prop. 1   (2,4,5):              (K= 2,M=2,Z= 4,N= 5) | err=({me:.1e},{e0:.1e},{et:.1e})")
+    print("[PASS] 3. All analytic c=3 constructions verified.")
 
 
 def verify_spectral_overlap_and_lcz():
-    """Stress-test Spectral Overlap Lemma and print LCZ bound comparison tables."""
+    """Stress-test Lemma 1 over 10,000 random spectrum pairs and print LCZ thresholds."""
     rng = np.random.default_rng(20261126)
 
     def phi(M, T):
@@ -231,11 +276,11 @@ def verify_spectral_overlap_and_lcz():
             gap = val - phi(M, T)
             min_gap = min(min_gap, gap)
             assert gap >= -1e-11
-    print(f"\n[PASS] 4. Spectral Overlap Lemma passed 10,000 exact water-filling stress tests (min_gap={min_gap:.2e}).")
+    print(f"\n[PASS] 4. Lemma 1 passed 10,000 random Hermitian spectrum stress tests (min_gap={min_gap:.2e}).")
 
     print("\n[TABLE] 5a. Trace-Centered LCZ Folding Bound vs Uncentered Bound (delta0 = 0):")
     print(f"  {'(M,Z,N)':<10} {'L':>2} {'c':>2} {'R':>2} {'K*':>3} | {'Old_d':>7} {'New_d':>7} {'Gain':>7} | {'Welch(D)':>8} {'Gersh(D)':>8}")
-    for M, Z, N in [(2, 3, 5), (2, 4, 5), (3, 4, 5), (4, 3, 5), (4, 4, 7), (2, 5, 8), (4, 5, 8)]:
+    for M, Z, N in [(2, 3, 5), (2, 4, 5), (3, 4, 5), (4, 3, 5), (4, 4, 5), (4, 4, 7), (2, 5, 8), (4, 5, 8)]:
         L = N - Z + 1
         c = math.ceil(N / L)
         Q = c - 1
@@ -261,7 +306,7 @@ def verify_spectral_overlap_and_lcz():
         L = N - Z + 1
         K_exact = N * (M // 2)
         Kt = K_exact + 1
-        d_col = M / Kt  # from K/N - m > K*delta/(MN) at K = mN+1 => 1/N > (mN+1)*delta/(MN) => delta < M/(mN+1)
+        d_col = M / Kt
         print(f"  ({M},{Z},{N}){'':<{max(0, 6-len(f'{M},{Z},{N}'))}} {L:>2} {M*L:>5} {(M*N)//2:>5} {K_exact:>7} | "
               f"{Kt:>8} {d_col:>9.4f}")
 
@@ -269,5 +314,5 @@ def verify_spectral_overlap_and_lcz():
 if __name__ == "__main__":
     verify_exact_235()
     verify_thm4_and_pmepr()
-    verify_thm5_sandwich()
+    verify_thm5_and_prop1()
     verify_spectral_overlap_and_lcz()

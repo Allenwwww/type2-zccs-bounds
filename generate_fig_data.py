@@ -155,15 +155,15 @@ def render_svg(out_path):
     W, H = 840, 350
     panels = [
         {"M": 4, "Z": 4, "N": 5, "d_max": 1.35, "y_min": 5, "y_max": 12,
-         "title": "(a) c = 3 Regime: (M,Z,N) = (4,4,5), K_max = 6",
+         "title": "(a) (M,Z,N) = (4,4,5) (c = 3, K_max = 6)",
          "curves": [
              ("thm7", "Spectral-overlap (Thm. 7)", "#d62728", "6,3", 2.0),
              ("welch", "Welch-type (Prop. 2)", "#7f7f7f", "3,3", 2.0),
              ("uncent", "Uncentered folding", "#ff7f0e", "5,2", 2.2),
              ("thm6", "Trace-centered (Thm. 6)", "#1f77b4", "", 2.8),
          ], "x0": 60, "pw": 340, "k_opt": 6},
-        {"M": 3, "Z": 3, "N": 5, "d_max": 1.35, "y_min": 4, "y_max": 11,
-         "title": "(b) c = 2 Odd-M Regime: (M,Z,N) = (3,3,5), K_max = 5",
+        {"M": 3, "Z": 3, "N": 5, "d_max": 1.35, "y_min": 4, "y_max": 12,
+         "title": "(b) (M,Z,N) = (3,3,5) (c = 2, K_max = 5)",
          "curves": [
              ("welch", "Welch-type (Prop. 2)", "#7f7f7f", "3,3", 2.0),
              ("uncent", "Uncentered folding", "#ff7f0e", "5,2", 2.0),
