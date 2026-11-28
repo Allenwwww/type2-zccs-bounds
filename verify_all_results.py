@@ -103,7 +103,7 @@ def verify_thm4_and_pmepr():
     print("\n[TEST] 2a. Binary Barker Sequences & Kumar et al. (2024) Table 2 PMEPR Comparison:")
     for M, seq in barker.items():
         p, bd = compute_pmepr_and_aacf_bound(seq)
-        print(f"  Barker M={M:2d}: exact_PMEPR={p:.6f}, B_AACF={bd:.6f}")
+        print(f"  Barker M={M:2d}: numerical_PMEPR={p:.6f}, B_AACF={bd:.6f}")
     kumar_t2 = {
         3: np.exp(2j * np.pi * np.array([1, 2, 2]) / 3),
         5: np.exp(2j * np.pi * np.array([2, 2, 1, 4, 1]) / 5),
@@ -112,7 +112,7 @@ def verify_thm4_and_pmepr():
     }
     for M, seq in kumar_t2.items():
         p, bd = compute_pmepr_and_aacf_bound(seq)
-        print(f"  Kumar T2 M={M}: exact_PMEPR={p:.6f}, B_AACF={bd:.6f}")
+        print(f"  Kumar T2 M={M}: numerical_PMEPR={p:.6f}, B_AACF={bd:.6f}")
 
     print("\n[TEST] 2b. Theorem 4 (Block-DFT) + Barker Row-Weighting Column PMEPR:")
     print(f"  {'(M,Z,N)':<10} {'L':>2} {'c':>2} {'K':>3} {'TightBd':>7} | {'err0':>8} {'errTail':>8} | {'ColPMEPR':>8} {'B_AACF':>7}")
@@ -276,7 +276,7 @@ def verify_spectral_overlap_and_lcz():
             gap = val - phi(M, T)
             min_gap = min(min_gap, gap)
             assert gap >= -1e-11
-    print(f"\n[PASS] 4. Lemma 1 passed 10,000 random Hermitian spectrum stress tests (min_gap={min_gap:.2e}).")
+    print(f"\n[PASS] 4. Lemma 1 passed 10,000 random spectrum-pair stress tests (min_gap={min_gap:.2e}).")
 
     print("\n[TABLE] 5a. Trace-Centered LCZ Folding Bound vs Uncentered Bound (delta0 = 0):")
     print(f"  {'(M,Z,N)':<10} {'L':>2} {'c':>2} {'R':>2} {'K*':>3} | {'Old_d':>7} {'New_d':>7} {'Gain':>7} | {'Welch(D)':>8} {'Gersh(D)':>8}")
